@@ -173,3 +173,31 @@ export interface ActivityEvent {
   timestamp: string;
 }
 
+export interface AtRiskVault {
+  id: number;
+  name: string;
+  daysUntilTrigger: number;
+  inactivityThresholdDays: number;
+  /** @nullable */
+  lastPingAt: string | null;
+}
+
+export interface ScanResult {
+  scannedAt: string;
+  vaultsScanned: number;
+  vaultsTriggered: number;
+  vaultsAtRisk: AtRiskVault[];
+  errors: number;
+}
+
+export interface EngineStatus {
+  running: boolean;
+  /** @nullable */
+  lastScanAt: string | null;
+  /** @nullable */
+  nextScanAt: string | null;
+  lastScanResult: ScanResult | null;
+  totalScans: number;
+  scanIntervalMs: number;
+}
+

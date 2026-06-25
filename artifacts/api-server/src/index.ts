@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { startEngine, stopEngine } from "./lib/continuumEngine";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +23,17 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startEngine();
+});
+
+process.on("SIGTERM", () => {
+  logger.info("SIGTERM received, stopping engine");
+  stopEngine();
+  process.exit(0);
+});
+
+process.on("SIGINT", () => {
+  logger.info("SIGINT received, stopping engine");
+  stopEngine();
+  process.exit(0);
 });

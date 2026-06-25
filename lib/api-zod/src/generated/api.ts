@@ -325,6 +325,49 @@ export const GetRecoveryPackagesResponse = zod.array(GetRecoveryPackagesResponse
 
 
 /**
+ * @summary Get Continuum engine status and last scan result
+ */
+export const GetEngineStatusResponse = zod.object({
+  "running": zod.boolean(),
+  "lastScanAt": zod.string().nullable(),
+  "nextScanAt": zod.string().nullable(),
+  "lastScanResult": zod.union([zod.object({
+  "scannedAt": zod.string(),
+  "vaultsScanned": zod.number(),
+  "vaultsTriggered": zod.number(),
+  "vaultsAtRisk": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "daysUntilTrigger": zod.number(),
+  "inactivityThresholdDays": zod.number(),
+  "lastPingAt": zod.string().nullable()
+})),
+  "errors": zod.number()
+}),zod.null()]),
+  "totalScans": zod.number(),
+  "scanIntervalMs": zod.number()
+})
+
+
+/**
+ * @summary Manually trigger an immediate engine scan
+ */
+export const TriggerEngineScanResponse = zod.object({
+  "scannedAt": zod.string(),
+  "vaultsScanned": zod.number(),
+  "vaultsTriggered": zod.number(),
+  "vaultsAtRisk": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "daysUntilTrigger": zod.number(),
+  "inactivityThresholdDays": zod.number(),
+  "lastPingAt": zod.string().nullable()
+})),
+  "errors": zod.number()
+})
+
+
+/**
  * @summary Get timeline activity for a vault
  */
 export const GetVaultActivityParams = zod.object({

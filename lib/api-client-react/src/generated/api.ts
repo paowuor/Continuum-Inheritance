@@ -25,10 +25,12 @@ import type {
   Beneficiary,
   BeneficiaryInput,
   Dashboard,
+  EngineStatus,
   HealthStatus,
   Ping,
   PingInput,
   RecoveryPackage,
+  ScanResult,
   Vault,
   VaultInput,
   VaultUpdate
@@ -1096,6 +1098,153 @@ export function useGetRecoveryPackages<TData = Awaited<ReturnType<typeof getReco
 
 
 
+
+export const getGetEngineStatusUrl = () => {
+
+
+
+
+  return `/api/engine/status`
+}
+
+/**
+ * @summary Get Continuum engine status and last scan result
+ */
+export const getEngineStatus = async ( options?: RequestInit): Promise<EngineStatus> => {
+
+  return customFetch<EngineStatus>(getGetEngineStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEngineStatusQueryKey = () => {
+    return [
+    `/api/engine/status`
+    ] as const;
+    }
+
+
+export const getGetEngineStatusQueryOptions = <TData = Awaited<ReturnType<typeof getEngineStatus>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEngineStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEngineStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEngineStatus>>> = ({ signal }) => getEngineStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEngineStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEngineStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getEngineStatus>>>
+export type GetEngineStatusQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get Continuum engine status and last scan result
+ */
+
+export function useGetEngineStatus<TData = Awaited<ReturnType<typeof getEngineStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEngineStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEngineStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getTriggerEngineScanUrl = () => {
+
+
+
+
+  return `/api/engine/scan`
+}
+
+/**
+ * @summary Manually trigger an immediate engine scan
+ */
+export const triggerEngineScan = async ( options?: RequestInit): Promise<ScanResult> => {
+
+  return customFetch<ScanResult>(getTriggerEngineScanUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getTriggerEngineScanMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerEngineScan>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof triggerEngineScan>>, TError,void, TContext> => {
+
+const mutationKey = ['triggerEngineScan'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof triggerEngineScan>>, void> = () => {
+
+
+          return  triggerEngineScan(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TriggerEngineScanMutationResult = NonNullable<Awaited<ReturnType<typeof triggerEngineScan>>>
+
+    export type TriggerEngineScanMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Manually trigger an immediate engine scan
+ */
+export const useTriggerEngineScan = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerEngineScan>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof triggerEngineScan>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getTriggerEngineScanMutationOptions(options));
+    }
 
 export const getGetVaultActivityUrl = (id: number,) => {
 

@@ -20,6 +20,8 @@ tags:
     description: Recovery package operations
   - name: dashboard
     description: Dashboard summary
+  - name: engine
+    description: Continuum background engine
 paths:
   /healthz:
     get:
@@ -322,6 +324,32 @@ paths:
                 items:
                   $ref: "#/components/schemas/RecoveryPackage"
 
+  /engine/status:
+    get:
+      operationId: getEngineStatus
+      tags: [engine]
+      summary: Get Continuum engine status and last scan result
+      responses:
+        "200":
+          description: Engine status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EngineStatus"
+
+  /engine/scan:
+    post:
+      operationId: triggerEngineScan
+      tags: [engine]
+      summary: Manually trigger an immediate engine scan
+      responses:
+        "200":
+          description: Scan result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanResult"
+
   /vaults/{id}/activity:
     get:
       operationId: getVaultActivity
@@ -623,3 +651,70 @@ components:
         - type
         - description
         - timestamp
+
+    AtRiskVault:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        daysUntilTrigger:
+          type: integer
+        inactivityThresholdDays:
+          type: integer
+        lastPingAt:
+          type: ["string", "null"]
+      required:
+        - id
+        - name
+        - daysUntilTrigger
+        - inactivityThresholdDays
+        - lastPingAt
+
+    ScanResult:
+      type: object
+      properties:
+        scannedAt:
+          type: string
+        vaultsScanned:
+          type: integer
+        vaultsTriggered:
+          type: integer
+        vaultsAtRisk:
+          type: array
+          items:
+            $ref: "#/components/schemas/AtRiskVault"
+        errors:
+          type: integer
+      required:
+        - scannedAt
+        - vaultsScanned
+        - vaultsTriggered
+        - vaultsAtRisk
+        - errors
+
+    EngineStatus:
+      type: object
+      properties:
+        running:
+          type: boolean
+        lastScanAt:
+          type: ["string", "null"]
+        nextScanAt:
+          type: ["string", "null"]
+        lastScanResult:
+          oneOf:
+            - $ref: "#/components/schemas/ScanResult"
+            - type: "null"
+        totalScans:
+          type: integer
+        scanIntervalMs:
+          type: integer
+      required:
+        - running
+        - lastScanAt
+        - nextScanAt
+        - lastScanResult
+        - totalScans
+        - scanIntervalMs

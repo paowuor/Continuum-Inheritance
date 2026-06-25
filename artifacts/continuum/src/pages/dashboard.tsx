@@ -1,11 +1,37 @@
-import { useGetDashboard } from "@workspace/api-client-react";
+import { useGetDashboard, useGetEngineStatus, useTriggerEngineScan, getGetEngineStatusQueryKey } from "@workspace/api-client-react";
 import { AppLayout, StatusBadge } from "@/components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Activity, Shield, AlertTriangle, Users, Zap, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Activity, Shield, AlertTriangle, Users, Zap, Clock, Cpu, RefreshCw, CheckCircle } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { getListVaultsQueryKey } from "@workspace/api-client-react";
 
 export default function Dashboard() {
   const { data: dashboard, isLoading } = useGetDashboard();
+  const { data: engineStatus, isLoading: engineLoading } = useGetEngineStatus({
+    query: { refetchInterval: 10000 }
+  });
+  const scanMutation = useTriggerEngineScan();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const handleManualScan = () => {
+    scanMutation.mutate(undefined, {
+      onSuccess: (result) => {
+        queryClient.invalidateQueries({ queryKey: getGetEngineStatusQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getListVaultsQueryKey() });
+        toast({
+          title: "Engine scan complete",
+          description: `Scanned ${result.vaultsScanned} vaults, triggered ${result.vaultsTriggered}, at-risk ${result.vaultsAtRisk.length}`,
+        });
+      },
+      onError: () => {
+        toast({ title: "Scan failed", description: "Engine scan encountered an error.", variant: "destructive" });
+      },
+    });
+  };
 
   if (isLoading) {
     return (
@@ -38,6 +64,8 @@ export default function Dashboard() {
       </AppLayout>
     );
   }
+
+  const atRiskVaults = engineStatus?.lastScanResult?.vaultsAtRisk ?? [];
 
   return (
     <AppLayout>
@@ -90,6 +118,116 @@ export default function Dashboard() {
           </Card>
         </div>
 
+        {/* Engine Status Banner */}
+        <Card className="border-border bg-card">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Cpu className="h-4 w-4 text-primary" />
+                Continuum Engine
+              </CardTitle>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleManualScan}
+                disabled={scanMutation.isPending}
+                className="text-xs h-7 gap-1.5"
+              >
+                <RefreshCw className={`h-3 w-3 ${scanMutation.isPending ? "animate-spin" : ""}`} />
+                {scanMutation.isPending ? "Scanning..." : "Run Scan Now"}
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {engineLoading ? (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-12" />)}
+              </div>
+            ) : engineStatus ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Status</p>
+                    <div className="flex items-center gap-1.5">
+                      <div className={`h-2 w-2 rounded-full ${engineStatus.running ? "bg-chart-2 animate-pulse" : "bg-muted-foreground"}`} />
+                      <span className="text-sm font-mono font-medium">{engineStatus.running ? "Running" : "Stopped"}</span>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Total Scans</p>
+                    <p className="text-sm font-mono font-medium">{engineStatus.totalScans}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Last Scan</p>
+                    <p className="text-sm font-mono font-medium text-muted-foreground">
+                      {engineStatus.lastScanAt ? new Date(engineStatus.lastScanAt).toLocaleTimeString() : "—"}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Next Scan</p>
+                    <p className="text-sm font-mono font-medium text-muted-foreground">
+                      {engineStatus.nextScanAt ? new Date(engineStatus.nextScanAt).toLocaleTimeString() : "—"}
+                    </p>
+                  </div>
+                </div>
+
+                {engineStatus.lastScanResult && (
+                  <div className="flex flex-wrap gap-3 pt-1 border-t border-border">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <CheckCircle className="h-3.5 w-3.5 text-chart-2" />
+                      <span className="font-mono">{engineStatus.lastScanResult.vaultsScanned} vaults scanned</span>
+                    </div>
+                    {engineStatus.lastScanResult.vaultsTriggered > 0 && (
+                      <div className="flex items-center gap-1.5 text-xs text-destructive">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        <span className="font-mono">{engineStatus.lastScanResult.vaultsTriggered} triggered</span>
+                      </div>
+                    )}
+                    {atRiskVaults.length > 0 && (
+                      <div className="flex items-center gap-1.5 text-xs text-primary">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span className="font-mono">{atRiskVaults.length} at risk</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Engine status unavailable.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* At-Risk Vaults Alert */}
+        {atRiskVaults.length > 0 && (
+          <Card className="border-primary/30 bg-primary/5">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2 text-primary">
+                <AlertTriangle className="h-4 w-4" />
+                Vaults Approaching Inactivity Threshold
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {atRiskVaults.map(vault => (
+                  <div key={vault.id} className="flex items-center justify-between p-3 rounded-lg bg-background border border-primary/20">
+                    <div>
+                      <p className="text-sm font-medium">{vault.name}</p>
+                      <p className="text-xs text-muted-foreground font-mono">
+                        Last ping: {vault.lastPingAt ? new Date(vault.lastPingAt).toLocaleDateString() : "never"}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-mono font-bold text-primary">{vault.daysUntilTrigger}d remaining</p>
+                      <p className="text-xs text-muted-foreground">of {vault.inactivityThresholdDays}d threshold</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card className="bg-card border-border">
             <CardHeader>
@@ -141,8 +279,8 @@ export default function Dashboard() {
                     <div className="w-24 text-sm font-medium uppercase tracking-wider text-muted-foreground">{stat.status}</div>
                     <div className="flex-1 ml-4">
                       <div className="h-2 rounded-full bg-secondary overflow-hidden">
-                        <div 
-                          className={`h-full ${stat.status === 'active' ? 'bg-chart-2' : stat.status === 'triggered' ? 'bg-primary' : 'bg-muted-foreground'}`} 
+                        <div
+                          className={`h-full ${stat.status === 'active' ? 'bg-chart-2' : stat.status === 'triggered' ? 'bg-primary' : 'bg-muted-foreground'}`}
                           style={{ width: `${dashboard.totalVaults > 0 ? (stat.count / dashboard.totalVaults) * 100 : 0}%` }}
                         />
                       </div>
