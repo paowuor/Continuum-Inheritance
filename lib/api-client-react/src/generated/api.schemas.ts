@@ -239,3 +239,9 @@ export interface EngineStatus {
   scanIntervalMs: number;
 }
 
+export type SendTestNotification200 = {
+  /** Number of beneficiaries notified */
+  dispatched: number;
+  channels?: string[];
+};
+

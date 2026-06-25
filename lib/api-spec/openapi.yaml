@@ -278,6 +278,40 @@ paths:
         "204":
           description: Removed
 
+  /vaults/{id}/notify-test:
+    post:
+      operationId: sendTestNotification
+      tags: [recovery]
+      summary: Send a test notification to all beneficiaries (verifies SMTP / webhook config)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Test dispatched
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dispatched]
+                properties:
+                  dispatched:
+                    type: integer
+                    description: Number of beneficiaries notified
+                  channels:
+                    type: array
+                    items:
+                      type: string
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
   /vaults/{id}/trigger:
     post:
       operationId: triggerRecovery

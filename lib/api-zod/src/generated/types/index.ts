@@ -25,6 +25,7 @@ export * from './pingInput';
 export * from './pingStatus';
 export * from './recoveryPackage';
 export * from './scanResult';
+export * from './sendTestNotification200';
 export * from './statusCount';
 export * from './vault';
 export * from './vaultInput';

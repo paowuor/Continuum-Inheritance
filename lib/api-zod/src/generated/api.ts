@@ -286,6 +286,19 @@ export const RemoveBeneficiaryResponse = zod.void()
 
 
 /**
+ * @summary Send a test notification to all beneficiaries (verifies SMTP / webhook config)
+ */
+export const SendTestNotificationParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const SendTestNotificationResponse = zod.object({
+  "dispatched": zod.number().describe('Number of beneficiaries notified'),
+  "channels": zod.array(zod.string()).optional()
+})
+
+
+/**
  * @summary Manually trigger inheritance recovery (demo/admin)
  */
 export const TriggerRecoveryParams = zod.object({

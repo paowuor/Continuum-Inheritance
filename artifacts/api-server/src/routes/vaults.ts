@@ -360,6 +360,51 @@ router.delete("/vaults/:vaultId/beneficiaries/:beneficiaryId", async (req, res) 
   }
 });
 
+// POST /api/vaults/:id/notify-test
+router.post("/vaults/:id/notify-test", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  try {
+    const [vault] = await db.select().from(vaultsTable).where(eq(vaultsTable.id, id));
+    if (!vault) { res.status(404).json({ error: "Vault not found" }); return; }
+
+    const bens = await db
+      .select()
+      .from(beneficiariesTable)
+      .where(eq(beneficiariesTable.vaultId, id));
+
+    const bensWithNotifications = bens.filter((b) => b.email || b.webhookUrl);
+    const channels: string[] = [];
+
+    const triggeredAt = new Date().toISOString();
+
+    await Promise.allSettled(
+      bensWithNotifications.map((ben) => {
+        if (ben.email) channels.push(`email:${ben.email}`);
+        if (ben.webhookUrl) channels.push(`webhook:${ben.webhookUrl}`);
+        return notifyBeneficiaryRecovery(ben, {
+          event: "recovery_triggered",
+          vaultId: id,
+          vaultName: vault.name,
+          beneficiaryName: ben.name,
+          beneficiaryId: ben.id,
+          triggeredAt,
+          descriptor: vault.descriptor,
+          bitcoinAddress: vault.bitcoinAddress,
+        });
+      })
+    );
+
+    await logActivity(id, "trigger", `Test notification sent to ${bensWithNotifications.length} beneficiar${bensWithNotifications.length === 1 ? "y" : "ies"}`);
+
+    res.json({ dispatched: bensWithNotifications.length, channels });
+  } catch (err) {
+    req.log.error({ err }, "Failed to send test notification");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 // POST /api/vaults/:id/trigger
 router.post("/vaults/:id/trigger", async (req, res) => {
   const id = parseInt(req.params.id);

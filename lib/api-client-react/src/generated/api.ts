@@ -32,6 +32,7 @@ import type {
   PingInput,
   RecoveryPackage,
   ScanResult,
+  SendTestNotification200,
   Vault,
   VaultInput,
   VaultUpdate
@@ -951,6 +952,76 @@ export const useRemoveBeneficiary = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getRemoveBeneficiaryMutationOptions(options));
+    }
+
+export const getSendTestNotificationUrl = (id: number,) => {
+
+
+
+
+  return `/api/vaults/${id}/notify-test`
+}
+
+/**
+ * @summary Send a test notification to all beneficiaries (verifies SMTP / webhook config)
+ */
+export const sendTestNotification = async (id: number, options?: RequestInit): Promise<SendTestNotification200> => {
+
+  return customFetch<SendTestNotification200>(getSendTestNotificationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getSendTestNotificationMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendTestNotification>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendTestNotification>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['sendTestNotification'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendTestNotification>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  sendTestNotification(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendTestNotificationMutationResult = NonNullable<Awaited<ReturnType<typeof sendTestNotification>>>
+
+    export type SendTestNotificationMutationError = ErrorType<ApiError>
+
+    /**
+ * @summary Send a test notification to all beneficiaries (verifies SMTP / webhook config)
+ */
+export const useSendTestNotification = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendTestNotification>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendTestNotification>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getSendTestNotificationMutationOptions(options));
     }
 
 export const getTriggerRecoveryUrl = (id: number,) => {

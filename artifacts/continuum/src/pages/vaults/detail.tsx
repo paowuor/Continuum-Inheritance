@@ -6,6 +6,7 @@ import {
   useSendPing, 
   useTriggerRecovery, 
   useAddBeneficiary,
+  useSendTestNotification,
   getGetVaultQueryKey,
   getListPingsQueryKey,
   getListBeneficiariesQueryKey,
@@ -27,7 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Progress } from "@/components/ui/progress";
-import { Activity, Shield, AlertTriangle, Key, Clock, Zap, Lock, Eye, Check, ChevronRight } from "lucide-react";
+import { Activity, Shield, AlertTriangle, Key, Clock, Zap, Lock, Eye, Check, ChevronRight, Bell } from "lucide-react";
 import { useState } from "react";
 
 const pingSchema = z.object({
@@ -65,6 +66,7 @@ export default function VaultDetail() {
   const sendPing = useSendPing();
   const triggerRecovery = useTriggerRecovery();
   const addBeneficiary = useAddBeneficiary();
+  const sendTestNotification = useSendTestNotification();
 
   const [isPingOpen, setIsPingOpen] = useState(false);
   const [isBeneficiaryOpen, setIsBeneficiaryOpen] = useState(false);
@@ -106,6 +108,23 @@ export default function VaultDetail() {
       },
       onError: (error: any) => {
         toast({ variant: "destructive", title: "Action Failed", description: error?.response?.data?.error || "Failed to trigger recovery." });
+      }
+    });
+  };
+
+  const onTestNotification = () => {
+    sendTestNotification.mutate({ id: vaultId }, {
+      onSuccess: (data) => {
+        const count = data.dispatched ?? 0;
+        if (count === 0) {
+          toast({ title: "No Contacts", description: "No beneficiaries have an email or webhook configured." });
+        } else {
+          toast({ title: "Test Sent", description: `Dispatched to ${count} beneficiar${count === 1 ? "y" : "ies"}.` });
+        }
+        queryClient.invalidateQueries({ queryKey: getGetVaultActivityQueryKey(vaultId) });
+      },
+      onError: (error: any) => {
+        toast({ variant: "destructive", title: "Test Failed", description: error?.response?.data?.error || "Could not send test notification." });
       }
     });
   };
@@ -166,6 +185,15 @@ export default function VaultDetail() {
                   onClick={() => setIsPingOpen(true)}
                 >
                   <Zap className="w-4 h-4 mr-2" /> Send Ping
+                </Button>
+                <Button
+                  variant="outline"
+                  className="font-mono text-xs uppercase tracking-wide"
+                  onClick={onTestNotification}
+                  disabled={sendTestNotification.isPending}
+                >
+                  <Bell className="w-4 h-4 mr-2" />
+                  {sendTestNotification.isPending ? "Sending..." : "Test Notify"}
                 </Button>
                 <Button 
                   variant="destructive" 
