@@ -3,13 +3,23 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Continuum - Bitcoin inheritance protocol API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: vaults
+    description: Inheritance vault operations
+  - name: beneficiaries
+    description: Beneficiary management
+  - name: pings
+    description: Lightning proof-of-life pings
+  - name: recovery
+    description: Recovery package operations
+  - name: dashboard
+    description: Dashboard summary
 paths:
   /healthz:
     get:
@@ -24,6 +34,315 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Get dashboard summary
+      description: Returns aggregate stats for the dashboard
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+
+  /vaults:
+    get:
+      operationId: listVaults
+      tags: [vaults]
+      summary: List all vaults
+      responses:
+        "200":
+          description: List of vaults
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Vault"
+    post:
+      operationId: createVault
+      tags: [vaults]
+      summary: Create a new inheritance vault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VaultInput"
+      responses:
+        "201":
+          description: Vault created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vault"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /vaults/{id}:
+    get:
+      operationId: getVault
+      tags: [vaults]
+      summary: Get a vault by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Vault details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vault"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    patch:
+      operationId: updateVault
+      tags: [vaults]
+      summary: Update vault settings
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VaultUpdate"
+      responses:
+        "200":
+          description: Updated vault
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vault"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: deleteVault
+      tags: [vaults]
+      summary: Delete a vault
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /vaults/{id}/ping:
+    post:
+      operationId: sendPing
+      tags: [pings]
+      summary: Send a proof-of-life ping (Lightning payment simulation)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PingInput"
+      responses:
+        "201":
+          description: Ping recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ping"
+        "404":
+          description: Vault not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /vaults/{id}/pings:
+    get:
+      operationId: listPings
+      tags: [pings]
+      summary: List pings for a vault
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of pings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ping"
+
+  /vaults/{id}/beneficiaries:
+    get:
+      operationId: listBeneficiaries
+      tags: [beneficiaries]
+      summary: List beneficiaries for a vault
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of beneficiaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Beneficiary"
+    post:
+      operationId: addBeneficiary
+      tags: [beneficiaries]
+      summary: Add a beneficiary to a vault
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BeneficiaryInput"
+      responses:
+        "201":
+          description: Beneficiary added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Beneficiary"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /vaults/{vaultId}/beneficiaries/{beneficiaryId}:
+    delete:
+      operationId: removeBeneficiary
+      tags: [beneficiaries]
+      summary: Remove a beneficiary from a vault
+      parameters:
+        - name: vaultId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: beneficiaryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removed
+
+  /vaults/{id}/trigger:
+    post:
+      operationId: triggerRecovery
+      tags: [recovery]
+      summary: Manually trigger inheritance recovery (demo/admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Recovery triggered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vault"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /vaults/{id}/recovery:
+    get:
+      operationId: getRecoveryPackages
+      tags: [recovery]
+      summary: Get recovery packages for a vault
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Recovery packages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecoveryPackage"
+
+  /vaults/{id}/activity:
+    get:
+      operationId: getVaultActivity
+      tags: [vaults]
+      summary: Get timeline activity for a vault
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Activity timeline
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityEvent"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +353,273 @@ components:
       required:
         - status
 
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    Dashboard:
+      type: object
+      properties:
+        totalVaults:
+          type: integer
+        activeVaults:
+          type: integer
+        triggeredVaults:
+          type: integer
+        totalPings:
+          type: integer
+        totalBeneficiaries:
+          type: integer
+        recentPings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ping"
+        vaultStatusBreakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusCount"
+      required:
+        - totalVaults
+        - activeVaults
+        - triggeredVaults
+        - totalPings
+        - totalBeneficiaries
+        - recentPings
+        - vaultStatusBreakdown
+
+    StatusCount:
+      type: object
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+      required:
+        - status
+        - count
+
+    Vault:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        ownerPubkey:
+          type: string
+        inactivityThresholdDays:
+          type: integer
+        status:
+          type: string
+          enum: [active, triggered, recovered]
+        createdAt:
+          type: string
+        lastPingAt:
+          type: ["string", "null"]
+        daysUntilTrigger:
+          type: ["integer", "null"]
+        bitcoinAddress:
+          type: ["string", "null"]
+        redeemScript:
+          type: ["string", "null"]
+        descriptor:
+          type: ["string", "null"]
+        multisigM:
+          type: integer
+        multisigN:
+          type: integer
+        beneficiaryPubkeys:
+          type: array
+          items:
+            type: string
+        notes:
+          type: ["string", "null"]
+      required:
+        - id
+        - name
+        - ownerPubkey
+        - inactivityThresholdDays
+        - status
+        - createdAt
+        - lastPingAt
+        - daysUntilTrigger
+        - bitcoinAddress
+        - redeemScript
+        - descriptor
+        - multisigM
+        - multisigN
+        - beneficiaryPubkeys
+        - notes
+
+    VaultInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        ownerPubkey:
+          type: string
+          minLength: 1
+        inactivityThresholdDays:
+          type: integer
+          minimum: 1
+        multisigM:
+          type: integer
+          minimum: 1
+        multisigN:
+          type: integer
+          minimum: 1
+        beneficiaryPubkeys:
+          type: array
+          items:
+            type: string
+        notes:
+          type: string
+      required:
+        - name
+        - ownerPubkey
+        - inactivityThresholdDays
+
+    VaultUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        inactivityThresholdDays:
+          type: integer
+          minimum: 1
+        notes:
+          type: string
+
+    Beneficiary:
+      type: object
+      properties:
+        id:
+          type: integer
+        vaultId:
+          type: integer
+        name:
+          type: string
+        pubkey:
+          type: string
+        role:
+          type: string
+          enum: [primary, backup]
+        sortOrder:
+          type: integer
+        createdAt:
+          type: string
+      required:
+        - id
+        - vaultId
+        - name
+        - pubkey
+        - role
+        - sortOrder
+        - createdAt
+
+    BeneficiaryInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        pubkey:
+          type: string
+          minLength: 1
+        role:
+          type: string
+          enum: [primary, backup]
+        sortOrder:
+          type: integer
+      required:
+        - name
+        - pubkey
+        - role
+
+    Ping:
+      type: object
+      properties:
+        id:
+          type: integer
+        vaultId:
+          type: integer
+        amountSats:
+          type: integer
+        lightningInvoice:
+          type: string
+        status:
+          type: string
+          enum: [pending, paid, expired]
+        paidAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - vaultId
+        - amountSats
+        - lightningInvoice
+        - status
+        - paidAt
+        - createdAt
+
+    PingInput:
+      type: object
+      properties:
+        amountSats:
+          type: integer
+          minimum: 1
+      required:
+        - amountSats
+
+    RecoveryPackage:
+      type: object
+      properties:
+        id:
+          type: integer
+        vaultId:
+          type: integer
+        beneficiaryId:
+          type: integer
+        beneficiaryName:
+          type: string
+        encryptedPayload:
+          type: string
+        releasedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - vaultId
+        - beneficiaryId
+        - beneficiaryName
+        - encryptedPayload
+        - releasedAt
+        - createdAt
+
+    ActivityEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        vaultId:
+          type: integer
+        type:
+          type: string
+          enum: [ping, trigger, recovery_released, vault_created, beneficiary_added]
+        description:
+          type: string
+        timestamp:
+          type: string
+      required:
+        - id
+        - vaultId
+        - type
+        - description
+        - timestamp
