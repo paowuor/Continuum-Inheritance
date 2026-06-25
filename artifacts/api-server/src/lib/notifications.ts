@@ -2,6 +2,7 @@ import { db } from "@workspace/db";
 import { notificationsTable, beneficiariesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "./logger";
+import nodemailer from "nodemailer";
 
 export interface NotificationPayload {
   event: "recovery_triggered" | "recovery_package_released";
@@ -13,6 +14,25 @@ export interface NotificationPayload {
   descriptor: string | null;
   bitcoinAddress: string | null;
   packageId?: number;
+}
+
+function getSmtpTransport(): nodemailer.Transporter | null {
+  const host = process.env.SMTP_HOST;
+  const port = process.env.SMTP_PORT;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!host || !user || !pass) return null;
+
+  const portNum = parseInt(port || "587", 10);
+  const secure = portNum === 465;
+
+  return nodemailer.createTransport({
+    host,
+    port: portNum,
+    secure,
+    auth: { user, pass },
+  });
 }
 
 async function sendWebhook(
@@ -41,27 +61,77 @@ async function sendWebhook(
   }
 }
 
-function buildEmailBody(payload: NotificationPayload): string {
+function buildEmailHtml(payload: NotificationPayload): string {
+  return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family:monospace;background:#0a0a0a;color:#e5e5e5;padding:32px;max-width:600px;">
+  <div style="border:1px solid #f97316;padding:24px;border-radius:4px;">
+    <h2 style="color:#f97316;margin:0 0 16px;">⚡ Continuum Inheritance Alert</h2>
+    <p style="margin:0 0 8px;">Dear <strong>${payload.beneficiaryName}</strong>,</p>
+    <p>A recovery package has been released for vault <strong>"${payload.vaultName}"</strong> (ID: ${payload.vaultId}).</p>
+    <table style="border-collapse:collapse;width:100%;margin:16px 0;">
+      <tr><td style="padding:6px 12px;border:1px solid #333;color:#a1a1a1;">Event</td><td style="padding:6px 12px;border:1px solid #333;">${payload.event}</td></tr>
+      <tr><td style="padding:6px 12px;border:1px solid #333;color:#a1a1a1;">Triggered at</td><td style="padding:6px 12px;border:1px solid #333;">${payload.triggeredAt}</td></tr>
+      <tr><td style="padding:6px 12px;border:1px solid #333;color:#a1a1a1;">Bitcoin address</td><td style="padding:6px 12px;border:1px solid #333;font-size:11px;word-break:break-all;">${payload.bitcoinAddress ?? "N/A"}</td></tr>
+      <tr><td style="padding:6px 12px;border:1px solid #333;color:#a1a1a1;">Descriptor</td><td style="padding:6px 12px;border:1px solid #333;font-size:10px;word-break:break-all;">${payload.descriptor ?? "N/A"}</td></tr>
+    </table>
+    <p style="margin:16px 0 0;">If you are the designated beneficiary, please retrieve your encrypted recovery package from the Continuum dashboard.</p>
+    <p style="color:#666;font-size:11px;margin:24px 0 0;">— Continuum Protocol</p>
+  </div>
+</body>
+</html>`.trim();
+}
+
+function buildEmailText(payload: NotificationPayload): string {
   return [
-    `Subject: Continuum Inheritance Alert — Recovery Triggered for ${payload.vaultName}`,
+    `Continuum Inheritance Alert — Recovery Triggered for ${payload.vaultName}`,
     "",
     `Dear ${payload.beneficiaryName},`,
     "",
-    `This is an automated notification from the Continuum inheritance protocol.`,
-    "",
     `A recovery package has been released for vault "${payload.vaultName}" (ID: ${payload.vaultId}).`,
     "",
-    `Event: ${payload.event}`,
-    `Triggered at: ${payload.triggeredAt}`,
-    `Bitcoin address: ${payload.bitcoinAddress ?? "N/A"}`,
-    `Multisig descriptor: ${payload.descriptor ?? "N/A"}`,
+    `Event:            ${payload.event}`,
+    `Triggered at:     ${payload.triggeredAt}`,
+    `Bitcoin address:  ${payload.bitcoinAddress ?? "N/A"}`,
+    `Descriptor:       ${payload.descriptor ?? "N/A"}`,
     "",
-    `If you are the designated beneficiary, please retrieve your encrypted recovery package`,
+    `If you are the designated beneficiary, retrieve your encrypted recovery package`,
     `from the Continuum dashboard and follow the recovery instructions.`,
     "",
-    `—`,
-    `Continuum Protocol`,
+    `— Continuum Protocol`,
   ].join("\n");
+}
+
+async function sendEmail(
+  to: string,
+  payload: NotificationPayload
+): Promise<{ ok: boolean; simulated?: boolean; error?: string }> {
+  const transport = getSmtpTransport();
+
+  if (!transport) {
+    const body = buildEmailText(payload);
+    logger.info(
+      { vaultId: payload.vaultId, beneficiaryId: payload.beneficiaryId, to },
+      "Email notification (simulated — no SMTP configured):\n" + body
+    );
+    return { ok: true, simulated: true };
+  }
+
+  try {
+    await transport.sendMail({
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      to,
+      subject: `Continuum Alert: Recovery triggered for vault "${payload.vaultName}"`,
+      text: buildEmailText(payload),
+      html: buildEmailHtml(payload),
+    });
+    return { ok: true, simulated: false };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: msg };
+  }
 }
 
 export async function notifyBeneficiaryRecovery(
@@ -70,7 +140,6 @@ export async function notifyBeneficiaryRecovery(
 ): Promise<void> {
   const promises: Promise<void>[] = [];
 
-  // Webhook notification
   if (beneficiary.webhookUrl) {
     const p = (async () => {
       const [record] = await db
@@ -110,24 +179,38 @@ export async function notifyBeneficiaryRecovery(
     promises.push(p);
   }
 
-  // Email notification (simulated in demo — logs what would be sent)
   if (beneficiary.email) {
     const p = (async () => {
-      const emailBody = buildEmailBody(payload);
+      const result = await sendEmail(beneficiary.email!, payload);
 
-      logger.info(
-        { vaultId: payload.vaultId, beneficiaryId: beneficiary.id, to: beneficiary.email },
-        "Email notification (simulated):\n" + emailBody
-      );
+      const status = result.simulated ? "simulated" : result.ok ? "sent" : "failed";
 
       await db.insert(notificationsTable).values({
         vaultId: payload.vaultId,
         beneficiaryId: beneficiary.id,
         channel: "email",
         destination: beneficiary.email!,
-        status: "simulated",
-        sentAt: new Date(),
+        status,
+        errorMessage: result.error ?? null,
+        sentAt: result.ok ? new Date() : null,
       });
+
+      if (result.ok && !result.simulated) {
+        logger.info(
+          { vaultId: payload.vaultId, beneficiaryId: beneficiary.id, to: beneficiary.email },
+          "Email notification sent via SMTP"
+        );
+      } else if (result.ok && result.simulated) {
+        logger.info(
+          { vaultId: payload.vaultId, beneficiaryId: beneficiary.id, to: beneficiary.email },
+          "Email notification simulated (no SMTP configured)"
+        );
+      } else {
+        logger.warn(
+          { vaultId: payload.vaultId, beneficiaryId: beneficiary.id, to: beneficiary.email, error: result.error },
+          "Email notification failed"
+        );
+      }
     })();
     promises.push(p);
   }
