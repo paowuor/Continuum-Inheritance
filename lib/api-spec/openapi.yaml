@@ -324,6 +324,27 @@ paths:
                 items:
                   $ref: "#/components/schemas/RecoveryPackage"
 
+  /vaults/{id}/notifications:
+    get:
+      operationId: listNotifications
+      tags: [recovery]
+      summary: List notifications sent for a vault's recovery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Notification log
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NotificationRecord"
+
   /engine/status:
     get:
       operationId: getEngineStatus
@@ -539,6 +560,10 @@ components:
           enum: [primary, backup]
         sortOrder:
           type: integer
+        email:
+          type: ["string", "null"]
+        webhookUrl:
+          type: ["string", "null"]
         createdAt:
           type: string
       required:
@@ -548,6 +573,8 @@ components:
         - pubkey
         - role
         - sortOrder
+        - email
+        - webhookUrl
         - createdAt
 
     BeneficiaryInput:
@@ -564,6 +591,10 @@ components:
           enum: [primary, backup]
         sortOrder:
           type: integer
+        email:
+          type: string
+        webhookUrl:
+          type: string
       required:
         - name
         - pubkey
@@ -651,6 +682,40 @@ components:
         - type
         - description
         - timestamp
+
+    NotificationRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        vaultId:
+          type: integer
+        beneficiaryId:
+          type: integer
+        channel:
+          type: string
+          enum: [webhook, email]
+        destination:
+          type: string
+        status:
+          type: string
+          enum: [pending, sent, failed, simulated]
+        errorMessage:
+          type: ["string", "null"]
+        sentAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - vaultId
+        - beneficiaryId
+        - channel
+        - destination
+        - status
+        - errorMessage
+        - sentAt
+        - createdAt
 
     AtRiskVault:
       type: object

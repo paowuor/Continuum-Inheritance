@@ -234,6 +234,8 @@ export const ListBeneficiariesResponseItem = zod.object({
   "pubkey": zod.string(),
   "role": zod.enum(['primary', 'backup']),
   "sortOrder": zod.number(),
+  "email": zod.string().nullable(),
+  "webhookUrl": zod.string().nullable(),
   "createdAt": zod.string()
 })
 export const ListBeneficiariesResponse = zod.array(ListBeneficiariesResponseItem)
@@ -254,7 +256,9 @@ export const AddBeneficiaryBody = zod.object({
   "name": zod.string().min(1),
   "pubkey": zod.string().min(1),
   "role": zod.enum(['primary', 'backup']),
-  "sortOrder": zod.number().optional()
+  "sortOrder": zod.number().optional(),
+  "email": zod.string().optional(),
+  "webhookUrl": zod.string().optional()
 })
 
 export const AddBeneficiaryResponse = zod.object({
@@ -264,6 +268,8 @@ export const AddBeneficiaryResponse = zod.object({
   "pubkey": zod.string(),
   "role": zod.enum(['primary', 'backup']),
   "sortOrder": zod.number(),
+  "email": zod.string().nullable(),
+  "webhookUrl": zod.string().nullable(),
   "createdAt": zod.string()
 })
 
@@ -322,6 +328,27 @@ export const GetRecoveryPackagesResponseItem = zod.object({
   "createdAt": zod.string()
 })
 export const GetRecoveryPackagesResponse = zod.array(GetRecoveryPackagesResponseItem)
+
+
+/**
+ * @summary List notifications sent for a vault's recovery
+ */
+export const ListNotificationsParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ListNotificationsResponseItem = zod.object({
+  "id": zod.number(),
+  "vaultId": zod.number(),
+  "beneficiaryId": zod.number(),
+  "channel": zod.enum(['webhook', 'email']),
+  "destination": zod.string(),
+  "status": zod.enum(['pending', 'sent', 'failed', 'simulated']),
+  "errorMessage": zod.string().nullable(),
+  "sentAt": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+export const ListNotificationsResponse = zod.array(ListNotificationsResponseItem)
 
 
 /**

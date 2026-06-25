@@ -6,9 +6,11 @@ import {
   pingsTable,
   recoveryPackagesTable,
   activityEventsTable,
+  notificationsTable,
 } from "@workspace/db";
-import { eq, desc, count, sql } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { notifyBeneficiaryRecovery } from "../lib/notifications";
 import {
   CreateVaultBody,
   UpdateVaultBody,
@@ -54,37 +56,46 @@ function formatVault(vault: typeof vaultsTable.$inferSelect, beneficiaryPubkeys:
   };
 }
 
+function formatBeneficiary(b: typeof beneficiariesTable.$inferSelect) {
+  return {
+    ...b,
+    email: b.email ?? null,
+    webhookUrl: b.webhookUrl ?? null,
+    createdAt: b.createdAt.toISOString(),
+  };
+}
+
 // GET /api/dashboard
 router.get("/dashboard", async (req, res) => {
   try {
     const allVaults = await db.select().from(vaultsTable);
-    const totalPings = await db.select({ count: count() }).from(pingsTable);
-    const totalBeneficiaries = await db.select({ count: count() }).from(beneficiariesTable);
+    const totalPingsResult = await db.select().from(pingsTable);
+    const totalBeneficiariesResult = await db.select().from(beneficiariesTable);
     const recentPings = await db
       .select()
       .from(pingsTable)
       .orderBy(desc(pingsTable.createdAt))
       .limit(5);
 
-    const statusBreakdown = await db
-      .select({ status: vaultsTable.status, count: count() })
-      .from(vaultsTable)
-      .groupBy(vaultsTable.status);
+    const statusMap = new Map<string, number>();
+    for (const v of allVaults) {
+      statusMap.set(v.status, (statusMap.get(v.status) ?? 0) + 1);
+    }
 
     res.json({
       totalVaults: allVaults.length,
       activeVaults: allVaults.filter((v) => v.status === "active").length,
       triggeredVaults: allVaults.filter((v) => v.status === "triggered").length,
-      totalPings: totalPings[0]?.count ?? 0,
-      totalBeneficiaries: totalBeneficiaries[0]?.count ?? 0,
+      totalPings: totalPingsResult.length,
+      totalBeneficiaries: totalBeneficiariesResult.length,
       recentPings: recentPings.map((p) => ({
         ...p,
         createdAt: p.createdAt.toISOString(),
         paidAt: p.paidAt?.toISOString() ?? null,
       })),
-      vaultStatusBreakdown: statusBreakdown.map((s) => ({
-        status: s.status,
-        count: Number(s.count),
+      vaultStatusBreakdown: Array.from(statusMap.entries()).map(([status, count]) => ({
+        status,
+        count,
       })),
     });
   } catch (err) {
@@ -232,13 +243,7 @@ router.post("/vaults/:id/ping", async (req, res) => {
 
     const [ping] = await db
       .insert(pingsTable)
-      .values({
-        vaultId: id,
-        amountSats,
-        lightningInvoice,
-        status: "paid",
-        paidAt: now,
-      })
+      .values({ vaultId: id, amountSats, lightningInvoice, status: "paid", paidAt: now })
       .returning();
 
     await db
@@ -294,7 +299,7 @@ router.get("/vaults/:id/beneficiaries", async (req, res) => {
       .where(eq(beneficiariesTable.vaultId, id))
       .orderBy(beneficiariesTable.sortOrder);
 
-    res.json(bens.map((b) => ({ ...b, createdAt: b.createdAt.toISOString() })));
+    res.json(bens.map(formatBeneficiary));
   } catch (err) {
     req.log.error({ err }, "Failed to list beneficiaries");
     res.status(500).json({ error: "Internal server error" });
@@ -313,16 +318,24 @@ router.post("/vaults/:id/beneficiaries", async (req, res) => {
     const [vault] = await db.select().from(vaultsTable).where(eq(vaultsTable.id, id));
     if (!vault) { res.status(404).json({ error: "Vault not found" }); return; }
 
-    const { name, pubkey, role, sortOrder = 0 } = parsed.data;
+    const { name, pubkey, role, sortOrder = 0, email, webhookUrl } = parsed.data;
 
     const [ben] = await db
       .insert(beneficiariesTable)
-      .values({ vaultId: id, name, pubkey, role, sortOrder })
+      .values({
+        vaultId: id,
+        name,
+        pubkey,
+        role,
+        sortOrder,
+        email: email ?? null,
+        webhookUrl: webhookUrl ?? null,
+      })
       .returning();
 
     await logActivity(id, "beneficiary_added", `Beneficiary "${name}" added as ${role}`);
 
-    res.status(201).json({ ...ben, createdAt: ben.createdAt.toISOString() });
+    res.status(201).json(formatBeneficiary(ben));
   } catch (err) {
     req.log.error({ err }, "Failed to add beneficiary");
     res.status(500).json({ error: "Internal server error" });
@@ -364,39 +377,51 @@ router.post("/vaults/:id/trigger", async (req, res) => {
 
     await logActivity(id, "trigger", `Inheritance recovery triggered for vault "${vault.name}"`);
 
-    // Create recovery packages for all beneficiaries
     const bens = await db
       .select()
       .from(beneficiariesTable)
       .where(eq(beneficiariesTable.vaultId, id));
 
-    for (const ben of bens) {
-      const payload = Buffer.from(
-        JSON.stringify({
-          vaultId: id,
-          ownerPubkey: vault.ownerPubkey,
-          descriptor: vault.descriptor,
-          bitcoinAddress: vault.bitcoinAddress,
-          redeemScript: vault.redeemScript,
-          beneficiary: ben.name,
-          timestamp: new Date().toISOString(),
-        })
-      ).toString("base64");
+    const triggeredAt = new Date().toISOString();
 
-      const [existing] = await db
+    for (const ben of bens) {
+      const payloadObj = {
+        vaultId: id,
+        ownerPubkey: vault.ownerPubkey,
+        descriptor: vault.descriptor,
+        bitcoinAddress: vault.bitcoinAddress,
+        redeemScript: vault.redeemScript,
+        beneficiary: ben.name,
+        timestamp: triggeredAt,
+      };
+      const encryptedPayload = Buffer.from(JSON.stringify(payloadObj)).toString("base64");
+
+      const existing = await db
         .select()
         .from(recoveryPackagesTable)
         .where(eq(recoveryPackagesTable.beneficiaryId, ben.id));
 
-      if (!existing) {
+      if (existing.length === 0) {
         await db.insert(recoveryPackagesTable).values({
           vaultId: id,
           beneficiaryId: ben.id,
-          encryptedPayload: payload,
+          encryptedPayload,
           releasedAt: new Date(),
         });
 
         await logActivity(id, "recovery_released", `Recovery package released to "${ben.name}"`);
+
+        // Fire notifications asynchronously — don't block the response
+        notifyBeneficiaryRecovery(ben, {
+          event: "recovery_package_released",
+          vaultId: id,
+          vaultName: vault.name,
+          beneficiaryName: ben.name,
+          beneficiaryId: ben.id,
+          triggeredAt,
+          descriptor: vault.descriptor,
+          bitcoinAddress: vault.bitcoinAddress,
+        }).catch((err) => logger.error({ err }, "Notification dispatch failed"));
       }
     }
 
@@ -434,6 +459,29 @@ router.get("/vaults/:id/recovery", async (req, res) => {
     );
   } catch (err) {
     req.log.error({ err }, "Failed to get recovery packages");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// GET /api/vaults/:id/notifications
+router.get("/vaults/:id/notifications", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  try {
+    const records = await db
+      .select()
+      .from(notificationsTable)
+      .where(eq(notificationsTable.vaultId, id))
+      .orderBy(desc(notificationsTable.createdAt));
+
+    res.json(records.map((n) => ({
+      ...n,
+      createdAt: n.createdAt.toISOString(),
+      sentAt: n.sentAt?.toISOString() ?? null,
+    })));
+  } catch (err) {
+    req.log.error({ err }, "Failed to list notifications");
     res.status(500).json({ error: "Internal server error" });
   }
 });

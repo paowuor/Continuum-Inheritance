@@ -38,7 +38,9 @@ const beneficiarySchema = z.object({
   name: z.string().min(1, "Name is required"),
   pubkey: z.string().min(1, "Public key is required"),
   role: z.enum(["primary", "backup"]),
-  sortOrder: z.coerce.number().optional()
+  sortOrder: z.coerce.number().optional(),
+  email: z.string().email("Invalid email").optional().or(z.literal("")),
+  webhookUrl: z.string().url("Invalid URL").optional().or(z.literal("")),
 });
 
 export default function VaultDetail() {
@@ -75,7 +77,7 @@ export default function VaultDetail() {
 
   const beneficiaryForm = useForm<z.infer<typeof beneficiarySchema>>({
     resolver: zodResolver(beneficiarySchema),
-    defaultValues: { name: "", pubkey: "", role: "primary", sortOrder: 0 }
+    defaultValues: { name: "", pubkey: "", role: "primary", sortOrder: 0, email: "", webhookUrl: "" }
   });
 
   const onPingSubmit = (values: z.infer<typeof pingSchema>) => {
@@ -498,6 +500,35 @@ export default function VaultDetail() {
                   </FormItem>
                 )}
               />
+              <div className="border-t border-border pt-4 space-y-1">
+                <p className="text-xs text-muted-foreground uppercase tracking-wider font-medium mb-3">Recovery Notifications (optional)</p>
+                <FormField
+                  control={beneficiaryForm.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="font-mono text-xs uppercase tracking-wider">Email Address</FormLabel>
+                      <FormControl>
+                        <Input placeholder="beneficiary@example.com" className="bg-background font-mono" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={beneficiaryForm.control}
+                  name="webhookUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="font-mono text-xs uppercase tracking-wider">Webhook URL</FormLabel>
+                      <FormControl>
+                        <Input placeholder="https://your-server.com/webhook" className="bg-background font-mono" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => setIsBeneficiaryOpen(false)} className="font-mono text-xs uppercase">Cancel</Button>
                 <Button type="submit" disabled={addBeneficiary.isPending} className="font-mono text-xs uppercase">

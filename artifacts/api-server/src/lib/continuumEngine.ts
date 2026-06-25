@@ -5,8 +5,9 @@ import {
   recoveryPackagesTable,
   activityEventsTable,
 } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { logger } from "./logger";
+import { notifyBeneficiaryRecovery } from "./notifications";
 
 export interface EngineStatus {
   running: boolean;
@@ -75,6 +76,7 @@ async function triggerVaultRecovery(vault: typeof vaultsTable.$inferSelect): Pro
       .where(eq(recoveryPackagesTable.beneficiaryId, ben.id));
 
     if (existing.length === 0) {
+      const triggeredAt = new Date().toISOString();
       const payload = Buffer.from(
         JSON.stringify({
           vaultId: vault.id,
@@ -84,7 +86,7 @@ async function triggerVaultRecovery(vault: typeof vaultsTable.$inferSelect): Pro
           redeemScript: vault.redeemScript,
           beneficiary: ben.name,
           triggeredBy: "continuum-engine",
-          timestamp: new Date().toISOString(),
+          timestamp: triggeredAt,
         })
       ).toString("base64");
 
@@ -100,6 +102,18 @@ async function triggerVaultRecovery(vault: typeof vaultsTable.$inferSelect): Pro
         type: "recovery_released",
         description: `Engine released recovery package to "${ben.name}"`,
       });
+
+      // Fire notifications — don't await, just log errors
+      notifyBeneficiaryRecovery(ben, {
+        event: "recovery_package_released",
+        vaultId: vault.id,
+        vaultName: vault.name,
+        beneficiaryName: ben.name,
+        beneficiaryId: ben.id,
+        triggeredAt,
+        descriptor: vault.descriptor,
+        bitcoinAddress: vault.bitcoinAddress,
+      }).catch((err) => logger.error({ err }, "Engine notification dispatch failed"));
 
       logger.info({ vaultId: vault.id, beneficiary: ben.name }, "Recovery package released");
     }

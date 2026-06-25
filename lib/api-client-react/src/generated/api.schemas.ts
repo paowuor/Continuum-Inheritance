@@ -118,6 +118,10 @@ export interface Beneficiary {
   pubkey: string;
   role: BeneficiaryRole;
   sortOrder: number;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  webhookUrl: string | null;
   createdAt: string;
 }
 
@@ -136,6 +140,8 @@ export interface BeneficiaryInput {
   pubkey: string;
   role: BeneficiaryInputRole;
   sortOrder?: number;
+  email?: string;
+  webhookUrl?: string;
 }
 
 export interface PingInput {
@@ -171,6 +177,38 @@ export interface ActivityEvent {
   type: ActivityEventType;
   description: string;
   timestamp: string;
+}
+
+export type NotificationRecordChannel = typeof NotificationRecordChannel[keyof typeof NotificationRecordChannel];
+
+
+export const NotificationRecordChannel = {
+  webhook: 'webhook',
+  email: 'email',
+} as const;
+
+export type NotificationRecordStatus = typeof NotificationRecordStatus[keyof typeof NotificationRecordStatus];
+
+
+export const NotificationRecordStatus = {
+  pending: 'pending',
+  sent: 'sent',
+  failed: 'failed',
+  simulated: 'simulated',
+} as const;
+
+export interface NotificationRecord {
+  id: number;
+  vaultId: number;
+  beneficiaryId: number;
+  channel: NotificationRecordChannel;
+  destination: string;
+  status: NotificationRecordStatus;
+  /** @nullable */
+  errorMessage: string | null;
+  /** @nullable */
+  sentAt: string | null;
+  createdAt: string;
 }
 
 export interface AtRiskVault {

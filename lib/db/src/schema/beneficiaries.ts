@@ -12,6 +12,8 @@ export const beneficiariesTable = pgTable("beneficiaries", {
   pubkey: text("pubkey").notNull(),
   role: beneficiaryRoleEnum("role").notNull().default("primary"),
   sortOrder: integer("sort_order").notNull().default(0),
+  email: text("email"),
+  webhookUrl: text("webhook_url"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

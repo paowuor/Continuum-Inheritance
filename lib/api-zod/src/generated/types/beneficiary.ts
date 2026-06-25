@@ -14,5 +14,9 @@ export interface Beneficiary {
   pubkey: string;
   role: BeneficiaryRole;
   sortOrder: number;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  webhookUrl: string | null;
   createdAt: string;
 }

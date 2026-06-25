@@ -14,4 +14,6 @@ export interface BeneficiaryInput {
   pubkey: string;
   role: BeneficiaryInputRole;
   sortOrder?: number;
+  email?: string;
+  webhookUrl?: string;
 }
